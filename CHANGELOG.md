@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 HACS shows the GitHub **release tag** (not a git commit hash). Each published version is a GitHub release named `v1.0.0`, `v1.0.1`, and so on.
 
+## [2.2.1]
+
+- **Settings work on a 4-zone amp in power-save standby.** Asleep, a C4-8AMP1-B answers a settings change with `v01` and ignores it: advanced EQ changes failed, and bass, treble, balance and input level looked changed in Home Assistant but weren't. A settings change that gets `v01` now wakes the amp and is sent again (found live right after 2.2.0).
+
 ## [2.2.0]
 
 - **Advanced EQ per zone (optional).** Turn on **Show advanced EQ per zone** in Configure → Settings to get Composer's Advanced EQ for each zone: the 5-band parametric EQ (gain, frequency and Q per band), the bass and treble shelf frequencies, and a **Reset EQ** button (Composer's Reset to Defaults). 18 configuration entities per zone; off by default. The commands were decoded on a live C4-8AMP1-B against Composer one control at a time (see PROTOCOL.md). An amp that doesn't answer the EQ commands shows the entities as unknown.

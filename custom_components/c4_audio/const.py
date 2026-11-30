@@ -77,6 +77,8 @@ CMD_PREFIX_GET = "0g"
 REPLY_PREFIX = "0r"
 STATUS_PREFIX = "0t"
 REJECTED = ("n01", "e00")
+# A 4-zone amp in power-save standby answers a settings SET with this and ignores it.
+ASLEEP = "v01"
 
 VOLUME_OFFSET = 155  # percent 0 → hex 9b
 

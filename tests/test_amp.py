@@ -887,3 +887,42 @@ async def test_advanced_eq_entities(hass: HomeAssistant) -> None:
 async def test_advanced_eq_is_off_by_default(hass: HomeAssistant, amp: FakeAmp) -> None:
     await setup(hass)
     assert er.async_get(hass).async_get_entity_id("number", DOMAIN, "amp_zone_1_eq1_gain") is None
+
+
+async def test_settings_wake_a_sleeping_4_zone_amp(hass: HomeAssistant) -> None:
+    """In power-save standby a C4-8AMP1-B answers settings with v01 and ignores them."""
+    amp = FakeAmp(4)
+    amp.asleep = True
+    amp.trebfreq = "18"
+    original = amp._answer
+
+    def _answer(prefix, body):
+        name, *args = body.split()
+        if name == "c4.amp.psave" and prefix == "0s":
+            amp.asleep = args[0] not in ("00",)
+            return ParsedPacket("reply", 1, "000", None, [], body)
+        if name == "c4.amp.trebfreq":
+            if prefix == "0g":
+                return ParsedPacket("reply", 1, "000", name, [args[0], amp.trebfreq], body)
+            if amp.asleep:
+                return ParsedPacket("reply", 1, "v01", None, [], body)
+            amp.trebfreq = args[1]
+            return ParsedPacket("reply", 1, "000", None, [], body)
+        if name == "c4.amp.eq" and prefix == "0g":
+            return ParsedPacket("reply", 1, "000", name, [args[0], "000605", "000805", "000b05", "001105", "001705"], body)
+        if name == "c4.amp.bassfreq" and prefix == "0g":
+            return ParsedPacket("reply", 1, "000", name, [args[0], "08"], body)
+        return original(prefix, body)
+
+    amp._answer = _answer
+    with (
+        patch(CLIENT + "async_start", AsyncMock()),
+        patch(CLIENT + "async_stop", AsyncMock()),
+        patch(CLIENT + "async_send", lambda *a, **k: amp.send(*a, **k)),
+    ):
+        await setup(hass, model=MODEL_8AMP1, options={"advanced_eq": True})
+        treble = entity(hass, "select", "zone_1_treble_freq")
+        await hass.services.async_call("select", "select_option", {"entity_id": treble, "option": "8 kHz"}, blocking=True)
+        assert amp.trebfreq == "1a"
+        assert not amp.asleep
+        assert "c4.amp.psave 00" in amp.sent

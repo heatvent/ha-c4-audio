@@ -860,7 +860,7 @@ async def test_advanced_eq_entities(hass: HomeAssistant) -> None:
         assert hass.states.get(freq).state == "80 Hz"
         assert hass.states.get(q).state == "1.0"
         assert hass.states.get(bass).state == "125 Hz"
-        assert er.async_get(hass).async_get_entry(gain).entity_category == EntityCategory.CONFIG
+        assert er.async_get(hass).async_get(gain).entity_category == EntityCategory.CONFIG
 
         await hass.services.async_call("number", "set_value", {"entity_id": gain, "value": -6}, blocking=True)
         assert amp.eq[1][0] == "fa0605"

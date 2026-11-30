@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import device_info_for
-from .const import BALANCE_LIMIT, INPUT_GAIN_MIN
+from .const import BALANCE_LIMIT, EQ_BANDS, EQ_GAIN_MAX, EQ_GAIN_MIN, INPUT_GAIN_MIN
 from .coordinator import C4AudioCoordinator
 from .entity import adopt_zone_area
 from .entity_ids import entity_unique_id
@@ -36,6 +36,12 @@ async def async_setup_entry(
         )
     if coordinator.zone_limits_enabled:
         entities.extend(C4ZoneMaxVolumeNumber(coordinator, zone) for zone in coordinator.enabled_zones)
+    if coordinator.advanced_eq_enabled:
+        entities.extend(
+            C4EqGainNumber(coordinator, zone, band)
+            for zone in coordinator.enabled_zones
+            for band in range(1, EQ_BANDS + 1)
+        )
     async_add_entities(entities)
 
 
@@ -137,3 +143,39 @@ class C4ZoneMaxVolumeNumber(CoordinatorEntity[C4AudioCoordinator], RestoreNumber
 
     async def async_set_native_value(self, value: float) -> None:
         await self.coordinator.async_set_zone_max(self._zone, int(value))
+
+
+class C4EqGainNumber(CoordinatorEntity[C4AudioCoordinator], NumberEntity):
+    """Gain of one parametric EQ band (Composer's Advanced EQ)."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = EQ_GAIN_MIN
+    _attr_native_max_value = EQ_GAIN_MAX
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "dB"
+    _attr_mode = NumberMode.SLIDER
+    _attr_icon = "mdi:equalizer"
+
+    def __init__(self, coordinator: C4AudioCoordinator, zone: int, band: int) -> None:
+        super().__init__(coordinator)
+        self._zone = zone
+        self._band = band
+        self._attr_unique_id = entity_unique_id(coordinator.entry, f"zone_{zone}_eq{band}_gain")
+        self._attr_device_info = device_info_for(coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        adopt_zone_area(self.hass, self.coordinator, self.entity_id, self._zone)
+
+    @property
+    def name(self) -> str:
+        return f"{self.coordinator.zone_names[self._zone - 1]} EQ band {self._band} gain"
+
+    @property
+    def native_value(self) -> float | None:
+        eq = self.coordinator.state.zones[self._zone].eq
+        return None if eq is None else eq[self._band - 1][0]
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.coordinator.async_set_eq_band(self._zone, self._band, gain=int(value))

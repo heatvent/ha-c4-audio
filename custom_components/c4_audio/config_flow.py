@@ -15,6 +15,7 @@ from .const import (
     CONF_ACTIVE_POLL_INTERVAL,
     CONF_ENABLE_EQ,
     CONF_EXPERIMENTAL,
+    CONF_ADVANCED_EQ,
     CONF_AMP_SETTINGS,
     CONF_ZONE_LIMITS,
     CONF_IDENT,
@@ -516,5 +517,6 @@ class C4AudioOptionsFlow(config_entries.OptionsFlow):
             vol.Optional(CONF_EXPERIMENTAL, default=current(CONF_EXPERIMENTAL, False)): bool,
             vol.Optional(CONF_ZONE_LIMITS, default=current(CONF_ZONE_LIMITS, False)): bool,
             vol.Optional(CONF_AMP_SETTINGS, default=current(CONF_AMP_SETTINGS, False)): bool,
+            vol.Optional(CONF_ADVANCED_EQ, default=current(CONF_ADVANCED_EQ, False)): bool,
         }
         return self.async_show_form(step_id="settings", data_schema=vol.Schema(fields))

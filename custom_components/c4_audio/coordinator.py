@@ -20,11 +20,12 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    BASS_FREQ_DEFAULT,
     CONF_ACTIVE_POLL_INTERVAL,
+    CONF_ADVANCED_EQ,
+    CONF_AMP_SETTINGS,
     CONF_ENABLE_EQ,
     CONF_EXPERIMENTAL,
-    CONF_AMP_SETTINGS,
-    CONF_ZONE_LIMITS,
     CONF_MAX_VOLUME,
     CONF_MODEL,
     CONF_ON_VOLUME,
@@ -32,14 +33,19 @@ from .const import (
     CONF_REMEMBER_SOURCE,
     CONF_SOURCE_NAMES,
     CONF_UDP_TIMEOUT,
-    CONF_ZONE_NAMES,
     CONF_ZONES,
+    CONF_ZONE_LIMITS,
+    CONF_ZONE_NAMES,
     DEFAULT_ACTIVE_POLL_INTERVAL,
     DEFAULT_MAX_VOLUME,
     DEFAULT_ON_VOLUME,
     DEFAULT_POLL_INTERVAL,
     DEFAULT_UDP_TIMEOUT,
     DOMAIN,
+    EQ_BANDS,
+    EQ_DEFAULT_BANDS,
+    EQ_GAIN_MAX,
+    EQ_GAIN_MIN,
     EVENT_EXTERNAL_CHANGE,
     GET_RETRIES,
     MAX_FAILED_POLLS,
@@ -47,12 +53,14 @@ from .const import (
     MODELS,
     REJECTED,
     SET_RETRIES,
+    TREBLE_FREQ_DEFAULT,
     VOLUME_INTERVAL_S,
 )
 from .entity_ids import entity_unique_id
 from .protocol import (
     AmpCommands,
     ParsedPacket,
+    decode_eq_band,
     from_hex_byte,
     hex_to_signed,
     hex_to_signed_gain,
@@ -90,6 +98,10 @@ class ZoneState:
     bass: int = 0
     treble: int = 0
     balance: int = 0
+    # Advanced EQ: five (gain dB, frequency index, Q index); None until read.
+    eq: list[tuple[int, int, int]] | None = None
+    bass_freq: int | None = None
+    treble_freq: int | None = None
 
 
 @dataclass
@@ -204,6 +216,10 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
     @property
     def zone_limits_enabled(self) -> bool:
         return bool(self._option(CONF_ZONE_LIMITS, False))
+
+    @property
+    def advanced_eq_enabled(self) -> bool:
+        return bool(self._option(CONF_ADVANCED_EQ, False))
 
     @property
     def amp_settings_enabled(self) -> bool:
@@ -552,6 +568,59 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
         if self.state.power_save is not enabled:
             raise HomeAssistantError(f"{self.host} did not change power save")
 
+    async def _async_read_advanced_eq(self, zone: int) -> None:
+        state = self.state.zones[zone]
+        packet = await self._async_get(self.cmds.get_eq(zone))
+        if packet is not None and packet.status_code not in REJECTED and len(packet.args) >= 1 + EQ_BANDS:
+            bands = [decode_eq_band(token) for token in packet.args[1 : 1 + EQ_BANDS]]
+            if all(band is not None for band in bands):
+                state.eq = bands  # type: ignore[assignment]
+        for which in ("bass", "treble"):
+            packet = await self._async_get(self.cmds.get_shelf_freq(zone, which))
+            if packet is not None and packet.status_code not in REJECTED and len(packet.args) >= 2:
+                setattr(state, f"{which}_freq", from_hex_byte(packet.args[1]))
+
+    async def async_set_eq_band(
+        self,
+        zone: int,
+        band: int,
+        *,
+        gain: int | None = None,
+        freq: int | None = None,
+        q: int | None = None,
+    ) -> None:
+        """Change one band (1-5). The amp takes all five at once, so the others are re-sent."""
+        await self._async_read_advanced_eq(zone)
+        bands = list(self.state.zones[zone].eq or EQ_DEFAULT_BANDS)
+        old = bands[band - 1]
+        bands[band - 1] = (
+            old[0] if gain is None else max(EQ_GAIN_MIN, min(EQ_GAIN_MAX, int(gain))),
+            old[1] if freq is None else int(freq),
+            old[2] if q is None else int(q),
+        )
+        await self._async_require_send(self.cmds.set_eq(zone, bands))
+        await self._async_read_advanced_eq(zone)
+        self.async_set_updated_data(self.state)
+        if self.state.zones[zone].eq != bands:
+            raise HomeAssistantError(f"{self.host} did not change EQ band {band} of zone {zone}")
+
+    async def async_set_shelf_freq(self, zone: int, which: str, index: int) -> None:
+        await self._async_require_send(self.cmds.set_shelf_freq(zone, which, index))
+        await self._async_read_advanced_eq(zone)
+        self.async_set_updated_data(self.state)
+        if getattr(self.state.zones[zone], f"{which}_freq") != index:
+            raise HomeAssistantError(f"{self.host} did not change the {which} frequency of zone {zone}")
+
+    async def async_reset_eq(self, zone: int) -> None:
+        """Composer's Reset to Defaults: flat EQ and tone, 125 Hz / 5 kHz shelves."""
+        await self._async_require_send(self.cmds.set_eq(zone, list(EQ_DEFAULT_BANDS)))
+        await self._async_require_send(self.cmds.set_shelf_freq(zone, "bass", BASS_FREQ_DEFAULT))
+        await self._async_require_send(self.cmds.set_shelf_freq(zone, "treble", TREBLE_FREQ_DEFAULT))
+        await self.async_set_bass(zone, 0)
+        await self.async_set_treble(zone, 0)
+        await self._async_read_advanced_eq(zone)
+        self.async_set_updated_data(self.state)
+
     async def _async_read_power_save(self) -> None:
         packet = await self._async_get(self.cmds.get_power_save())
         if packet is None or packet.status_code in REJECTED or not packet.args:
@@ -632,6 +701,9 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
                 await self._async_read_input_gain(source)
         if self.amp_settings_enabled and self.has_power_save:
             await self._async_read_power_save()
+        if self.advanced_eq_enabled:
+            for zone in self.enabled_zones:
+                await self._async_read_advanced_eq(zone)
         self._last_full_poll = now
 
     async def _async_get(self, command: tuple[str, str]) -> ParsedPacket | None:

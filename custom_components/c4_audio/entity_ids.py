@@ -49,7 +49,9 @@ def migrated_unique_id(
     return f"{stable_id}{match.group(0)}"
 
 
-_ZONE_SUFFIX = re.compile(r"^zone_(\d+)(_balance|_max_volume)?(?:_|$)")
+_ZONE_SUFFIX = re.compile(
+    r"^zone_(\d+)(_balance|_max_volume|_eq\d_gain|_eq\d_freq|_eq\d_q|_eq_reset|_bass_freq|_treble_freq)?(?:_|$)"
+)
 _INPUT_SUFFIX = re.compile(r"^input_(\d+)_gain$")
 
 
@@ -61,6 +63,7 @@ def unused_suffix(
     balance: bool,
     max_volume: bool = True,
     power_save: bool = True,
+    advanced_eq: bool = True,
 ) -> bool:
     """True when no entity with this unique-id suffix is created any more."""
     if suffix == "power_save":
@@ -73,6 +76,8 @@ def unused_suffix(
             return not balance
         if match.group(2) == "_max_volume":
             return not max_volume
+        if match.group(2):
+            return not advanced_eq
         return False
     match = _INPUT_SUFFIX.match(suffix)
     return bool(match) and int(match.group(1)) not in inputs

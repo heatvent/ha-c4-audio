@@ -28,6 +28,7 @@ CONF_EXPERIMENTAL = "experimental_controls"
 # Opt-in groups of settings entities (all in the device page's Configuration section).
 CONF_ZONE_LIMITS = "zone_volume_limits"  # a max volume per zone, kept in Home Assistant
 CONF_AMP_SETTINGS = "amp_settings"  # chassis settings, e.g. power save on 4-zone amps
+CONF_ADVANCED_EQ = "advanced_eq"  # per zone: 5-band parametric EQ and shelf frequencies
 CONF_IDENT = "ident"
 
 # Amp options from the audio switch support dropped after 1.0.13; migration strips them.
@@ -45,6 +46,29 @@ MAX_FAILED_ZONES = 2
 VOLUME_INTERVAL_S = 0.25
 
 BALANCE_LIMIT = 10
+
+# Advanced EQ (decoded against Composer Pro on a C4-8AMP1-B, firmware 03.24.45).
+# c4.amp.eq {zone} holds five bands, each "GGFFQQ": gain (signed dB), frequency
+# index and Q index. Frequencies are the 1/3-octave series, index 0 = 20 Hz.
+EQ_FREQUENCIES = (
+    "20 Hz", "25 Hz", "31.5 Hz", "40 Hz", "50 Hz", "63 Hz", "80 Hz", "100 Hz", "125 Hz",
+    "160 Hz", "200 Hz", "250 Hz", "315 Hz", "400 Hz", "500 Hz", "630 Hz", "800 Hz", "1 kHz",
+    "1.25 kHz", "1.6 kHz", "2 kHz", "2.5 kHz", "3.15 kHz", "4 kHz", "5 kHz", "6.3 kHz",
+    "8 kHz", "10 kHz", "12.5 kHz", "16 kHz", "20 kHz",
+)
+EQ_Q_VALUES = (
+    "0.5", "0.6", "0.7", "0.8", "0.9", "1.0", "2.0", "3.0", "4.0", "5.0", "6.0", "7.0", "8.0", "9.0", "10.0",
+)
+EQ_BANDS = 5
+EQ_GAIN_MIN = -24
+EQ_GAIN_MAX = 6
+# Composer's choices for the shelving filters (indexes into EQ_FREQUENCIES).
+BASS_FREQ_RANGE = range(3, 14)  # 40-400 Hz
+TREBLE_FREQ_RANGE = range(20, 30)  # 2-16 kHz
+# Composer's "Reset to Defaults".
+EQ_DEFAULT_BANDS = ((0, 6, 5), (0, 8, 5), (0, 11, 5), (0, 17, 5), (0, 23, 5))
+BASS_FREQ_DEFAULT = 8  # 125 Hz
+TREBLE_FREQ_DEFAULT = 24  # 5 kHz
 INPUT_GAIN_MIN = -6  # dB. Both amps keep a positive level at 0.
 
 # Serial-over-UDP framing used by C4 Ethernet audio hardware.

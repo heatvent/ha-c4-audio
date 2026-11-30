@@ -161,13 +161,15 @@
           "enable_eq": "Show bass and treble sliders",
           "experimental_controls": "Show balance and input level (experimental)",
           "zone_volume_limits": "Show a max volume per zone",
-          "amp_settings": "Show amp settings (power save on 4-zone amps)"
+          "amp_settings": "Show amp settings (power save on 4-zone amps)",
+          "advanced_eq": "Show advanced EQ per zone"
         },
         "data_description": {
           "remember_source": "Off: zones always turn on with the first named input.",
           "experimental_controls": "The commands are not confirmed on every amp. Each change is read back, and an amp that ignores it reports an error.",
           "zone_volume_limits": "A cap per zone, kept in Home Assistant (the amp's own limit command is unsafe). The amp-wide max volume above still applies.",
-          "amp_settings": "Settings for the whole amp. They appear in the Configuration section of the amp's device page."
+          "amp_settings": "Settings for the whole amp. They appear in the Configuration section of the amp's device page.",
+          "advanced_eq": "Composer's Advanced EQ: a 5-band parametric EQ (gain, frequency, Q) and the bass and treble shelf frequencies for each zone, plus a Reset EQ button. 18 entities per zone, in the amp's Configuration section. Control4 keeps its own copy, so Composer may show old values after a change here."
         }
       }
     }

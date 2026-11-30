@@ -752,3 +752,69 @@ async def test_zone_left_unmuted_is_muted_before_routing(hass: HomeAssistant, am
     assert amp.sent[:3] == ["c4.amp.mute 01 01", "c4.amp.out 01 01", "c4.amp.chvol 01 a5"]
     assert amp.mute[0] == 0
     await hass.async_block_till_done()
+
+
+# ------------------------------------------------------------ settings groups
+
+
+async def test_zone_max_volume_caps_the_zone(hass: HomeAssistant, amp: FakeAmp) -> None:
+    entry = await setup(hass, options={"zone_volume_limits": True})
+    coordinator = entry.runtime_data
+    number = entity(hass, "number", "zone_2_max_volume")
+    registry = er.async_get(hass)
+    assert registry.async_get(number).entity_category is EntityCategory.CONFIG
+    await hass.services.async_call("number", "set_value", {"entity_id": number, "value": 20}, blocking=True)
+    await coordinator.async_set_volume(2, 50, as_percent=True)
+    assert amp.vol[1] == 20  # capped
+    await coordinator.async_set_volume(1, 50, as_percent=True)
+    assert amp.vol[0] == 50  # other zones are not
+    # A lower cap pulls a playing zone down to it.
+    await hass.services.async_call("number", "set_value", {"entity_id": number, "value": 15}, blocking=True)
+    assert amp.vol[1] == 15
+    # Switching the group off removes the entities and the caps.
+    hass.config_entries.async_update_entry(entry, options={"zone_volume_limits": False})
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("number", DOMAIN, "amp_zone_2_max_volume") is None
+
+
+async def test_settings_groups_are_off_by_default(hass: HomeAssistant, amp: FakeAmp) -> None:
+    await setup(hass)
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("number", DOMAIN, "amp_zone_1_max_volume") is None
+    assert registry.async_get_entity_id("switch", DOMAIN, "amp_power_save") is None
+
+
+async def test_power_save_switch_on_a_4_zone_amp(hass: HomeAssistant) -> None:
+    amp = FakeAmp(4)
+    amp.psave = "02"
+    original = amp._answer
+
+    def _answer(prefix, body):
+        name, *args = body.split()
+        if name == "c4.amp.psave":
+            if prefix == "0g":
+                return ParsedPacket("reply", 1, "000", name, ["00", amp.psave], body)
+            if args and args[0] in ("02", "03"):
+                amp.psave = args[0]
+            return ParsedPacket("reply", 1, "000", None, [], body)
+        return original(prefix, body)
+
+    amp._answer = _answer
+    with (
+        patch(CLIENT + "async_start", AsyncMock()),
+        patch(CLIENT + "async_stop", AsyncMock()),
+        patch(CLIENT + "async_send", lambda *a, **k: amp.send(*a, **k)),
+    ):
+        entry = await setup(hass, model=MODEL_AMP108, options={"amp_settings": True})
+        switch = entity(hass, "switch", "power_save")
+        assert hass.states.get(switch).state == "off"
+        await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+        assert amp.psave == "03"
+        assert hass.states.get(switch).state == "on"
+        assert entry.runtime_data.state.power_save is True
+        await hass.async_block_till_done()
+
+
+async def test_no_power_save_switch_on_the_8_zone_amp(hass: HomeAssistant, amp: FakeAmp) -> None:
+    await setup(hass, options={"amp_settings": True})
+    assert er.async_get(hass).async_get_entity_id("switch", DOMAIN, "amp_power_save") is None

@@ -4,6 +4,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 HACS shows the GitHub **release tag** (not a git commit hash). Each published version is a GitHub release named `v1.0.0`, `v1.0.1`, and so on.
 
+## [2.1.0]
+
+- **Max volume per zone** (optional, Configure → Settings → Show a max volume per zone): a cap for each zone, kept in Home Assistant. Lowering it turns a louder playing zone down.
+- **Power save switch** for 4-zone amps (C4-8AMP1-B, C4-AMP108-1B), under Configure → Settings → Show amp settings (`psave` 03 on, 02 off, read back).
+- Settings groups create no entities while off, and turning one off removes its entities. All settings are configuration entities (device page → Configuration), out of dashboards and voice assistants by default.
+
 ## [2.0.2]
 
 Found by a burn-in of a C4-8AMP1-B and a C4-16AMP3-B.

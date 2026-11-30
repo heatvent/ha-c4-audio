@@ -23,6 +23,8 @@ from .const import (
     CONF_ACTIVE_POLL_INTERVAL,
     CONF_ENABLE_EQ,
     CONF_EXPERIMENTAL,
+    CONF_AMP_SETTINGS,
+    CONF_ZONE_LIMITS,
     CONF_MAX_VOLUME,
     CONF_MODEL,
     CONF_ON_VOLUME,
@@ -96,6 +98,7 @@ class DeviceState:
     available: bool = False
     zones: dict[int, ZoneState] = field(default_factory=dict)
     input_gain: dict[int, int] = field(default_factory=dict)
+    power_save: bool | None = None  # 4-zone amps; None when unknown
 
 
 def source_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, int]]:
@@ -146,6 +149,8 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
         self._volume_locks = {zone: asyncio.Lock() for zone in self.state.zones}
         self._last_source: dict[int, int] = {}
         self._store = source_store(hass, entry.entry_id)
+        # Per-zone volume caps (number entities restore them at startup).
+        self.zone_max: dict[int, int] = {}
 
     def _option(self, key: str, default: Any) -> Any:
         return self.entry.options.get(key, self.entry.data.get(key, default))
@@ -186,7 +191,26 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
         volume = self.zone_map[zone]["on_volume"]
         if volume is None:
             volume = int(self.entry.options.get(CONF_ON_VOLUME, DEFAULT_ON_VOLUME))
-        return clamp_volume(volume, self.max_volume)
+        return clamp_volume(volume, self.zone_max_volume(zone))
+
+    def zone_max_volume(self, zone: int) -> int:
+        """The amp's max volume, lowered by the zone's own cap when that is set up."""
+        cap = self.max_volume
+        if self.zone_limits_enabled and zone in self.zone_max:
+            cap = min(cap, self.zone_max[zone])
+        return cap
+
+    @property
+    def zone_limits_enabled(self) -> bool:
+        return bool(self._option(CONF_ZONE_LIMITS, False))
+
+    @property
+    def amp_settings_enabled(self) -> bool:
+        return bool(self._option(CONF_AMP_SETTINGS, False))
+
+    @property
+    def has_power_save(self) -> bool:
+        return bool(self.model["wake_power_save"])
 
     @property
     def max_volume(self) -> int:
@@ -383,7 +407,7 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
                 percent = (
                     self.on_volume(zone)
                     if volume is None
-                    else clamp_volume(int(volume), self.max_volume)
+                    else clamp_volume(int(volume), self.zone_max_volume(zone))
                 )
                 await self._async_power_up(
                     zone, self.default_source_index(zone), percent, wake=wake
@@ -444,7 +468,9 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
 
     async def async_set_volume(self, zone: int, volume: float, *, as_percent: bool = False) -> None:
         self._check_output(zone)
-        percent = clamp_volume(ha_volume_to_percent(volume, as_percent=as_percent), self.max_volume)
+        percent = clamp_volume(
+            ha_volume_to_percent(volume, as_percent=as_percent), self.zone_max_volume(zone)
+        )
         if not self.zone_is_on(zone):
             await self.async_turn_on(zone, volume=percent)
             return
@@ -510,6 +536,31 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
         if self.state.zones[zone].balance != value:
             raise HomeAssistantError(f"{self.host} did not change the balance of zone {zone}")
 
+    async def async_set_zone_max(self, zone: int, percent: int) -> None:
+        """Cap a zone's volume in Home Assistant (the amp's own limit command is unsafe)."""
+        self.zone_max[zone] = clamp_volume(int(percent), 100)
+        if self.zone_is_on(zone) and self.state.zones[zone].volume > self.zone_max_volume(zone):
+            await self.async_set_volume(zone, self.zone_max_volume(zone), as_percent=True)
+        self.async_set_updated_data(self.state)
+
+    async def async_set_power_save(self, enabled: bool) -> None:
+        """4-zone amps: 03 turns power save on, 02 off (00 only wakes the amp)."""
+        await self._async_require_send(self.cmds.set_power_save("03" if enabled else "02"))
+        await self._async_read_power_save()
+        self.async_set_updated_data(self.state)
+        if self.state.power_save is not enabled:
+            raise HomeAssistantError(f"{self.host} did not change power save")
+
+    async def _async_read_power_save(self) -> None:
+        packet = await self._async_get(self.cmds.get_power_save())
+        if packet is None or packet.status_code in REJECTED or not packet.args:
+            return
+        mode = packet.args[-1].lower()
+        if mode == "03":
+            self.state.power_save = True
+        elif mode == "02":
+            self.state.power_save = False
+
     async def async_set_input_gain(self, source: int, db: int) -> None:
         """Experimental. Read back, because it is not confirmed on every model."""
         await self._async_require_send(self.cmds.set_input_gain(source, db))
@@ -574,6 +625,8 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
             )
             for source in self.enabled_inputs:
                 await self._async_read_input_gain(source)
+        if self.amp_settings_enabled and self.has_power_save:
+            await self._async_read_power_save()
         self._last_full_poll = now
 
     async def _async_get(self, command: tuple[str, str]) -> ParsedPacket | None:

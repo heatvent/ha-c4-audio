@@ -1,8 +1,8 @@
-"""Optional bass/treble controls, and opt-in balance and input level."""
+"""Optional bass/treble controls, opt-in balance and input level, and per-zone max volume."""
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.number import NumberEntity, NumberMode, RestoreNumber
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
@@ -34,6 +34,8 @@ async def async_setup_entry(
         entities.extend(
             C4InputGainNumber(coordinator, source) for source in coordinator.enabled_inputs
         )
+    if coordinator.zone_limits_enabled:
+        entities.extend(C4ZoneMaxVolumeNumber(coordinator, zone) for zone in coordinator.enabled_zones)
     async_add_entities(entities)
 
 
@@ -97,3 +99,41 @@ class C4InputGainNumber(CoordinatorEntity[C4AudioCoordinator], NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self.coordinator.async_set_input_gain(self._source, int(value))
+
+
+class C4ZoneMaxVolumeNumber(CoordinatorEntity[C4AudioCoordinator], RestoreNumber):
+    """A zone's volume cap. Kept in Home Assistant: the amp's own limit command can
+    jump the live volume to the cap (firmware bug), so it is never sent."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 1
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "%"
+    _attr_mode = NumberMode.BOX
+    _attr_translation_key = "max_volume"
+
+    def __init__(self, coordinator: C4AudioCoordinator, zone: int) -> None:
+        super().__init__(coordinator)
+        self._zone = zone
+        self._attr_unique_id = entity_unique_id(coordinator.entry, f"zone_{zone}_max_volume")
+        self._attr_device_info = device_info_for(coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        adopt_zone_area(self.hass, self.coordinator, self.entity_id, self._zone)
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None:
+            self.coordinator.zone_max[self._zone] = int(last.native_value)
+
+    @property
+    def name(self) -> str:
+        return f"{self.coordinator.zone_names[self._zone - 1]} max volume"
+
+    @property
+    def native_value(self) -> float:
+        return float(self.coordinator.zone_max.get(self._zone, self.coordinator.max_volume))
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.coordinator.async_set_zone_max(self._zone, int(value))

@@ -129,8 +129,25 @@ Named zones are `media_player`s. Each also gets a **Source** `select` entity on 
 | `sensor.*_udp_activity` | Diagnostic SET / reply / `0t` log |
 | `number` bass / treble | When EQ is enabled |
 | `number` balance / input level | When experimental controls are enabled |
+| `number` max volume, one per zone | When **Show a max volume per zone** is on |
+| `switch` Power save | 4-zone amps (C4-8AMP1-B, C4-AMP108-1B), when **Show amp settings** is on |
 
 Expose **All zones** to Alexa, or call the buttons / services from automations.
+
+### Settings entities and clutter
+
+Every setting (bass, treble, balance, input level, max volume, power save) is a **configuration entity**: it sits in the **Configuration** section of the amp's device page, stays out of auto-generated dashboards, and is not offered to voice assistants by default. Each group is switched on in **Configure → Settings**; a group that is off creates no entities, and turning it off removes them:
+
+| Setting | Entities |
+|---|---|
+| Show bass and treble sliders (on by default) | 2 per zone |
+| Show balance and input level (experimental) | 1 per zone + 1 per named input |
+| Show a max volume per zone | 1 per zone |
+| Show amp settings | Power save (4-zone amps) |
+
+**Max volume per zone** is kept in Home Assistant: the amp's own limit command (`chvolmax`) can jump the live volume to the cap on these firmwares, so it is never sent. Lowering the cap below a playing zone's volume turns that zone down to it. The amp-wide max volume in Settings still applies.
+
+**Not yet available** (no command decoded yet): parametric EQ (5 bands), bass/treble shelf frequency, Linear (dB) volume curve, Inputs Locked, Reset to Defaults. See [PROTOCOL.md](PROTOCOL.md).
 
 ---
 

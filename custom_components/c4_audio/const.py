@@ -25,6 +25,9 @@ CONF_UDP_TIMEOUT = "udp_timeout"
 CONF_ENABLE_EQ = "enable_eq"
 CONF_REMEMBER_SOURCE = "remember_source"
 CONF_EXPERIMENTAL = "experimental_controls"
+# Opt-in groups of settings entities (all in the device page's Configuration section).
+CONF_ZONE_LIMITS = "zone_volume_limits"  # a max volume per zone, kept in Home Assistant
+CONF_AMP_SETTINGS = "amp_settings"  # chassis settings, e.g. power save on 4-zone amps
 CONF_IDENT = "ident"
 
 # Amp options from the audio switch support dropped after 1.0.13; migration strips them.

@@ -6,7 +6,7 @@ HACS shows the GitHub **release tag** (not a git commit hash). Each published ve
 
 ## [2.1.1]
 
-- **Power save reads correctly on a C4-8AMP1-B.** Its `psave` answer is one byte: `02` disabled, `01` enabled and asleep, `00` enabled and awake (after the wake that turning a zone on sends). The switch showed unknown; it now shows on/off, with a `status` attribute (awake, asleep, disabled). Mapped on a live amp: SET 03 reads back 01, SET 02 reads 02, SET 00 reads 00.
+- **Power save reads correctly on a C4-8AMP1-B.** Its `psave` answer is one byte: `02` Disabled, `00` Powered (enabled and awake, also after the wake that turning a zone on sends), `01` enabled and in standby. The switch showed unknown; it now shows on/off, with a `status` attribute using Composer's words (powered, standby, disabled). Mapped on a live amp against Composer's Power Save Status: SET 03 enables, SET 02 disables.
 
 ## [2.1.0]
 

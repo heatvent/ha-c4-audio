@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 HACS shows the GitHub **release tag** (not a git commit hash). Each published version is a GitHub release named `v1.0.0`, `v1.0.1`, and so on.
 
+## [2.1.1]
+
+- **Power save reads correctly on a C4-8AMP1-B.** Its `psave` answer is one byte: `02` Disabled, `00` Powered (enabled and awake, also after the wake that turning a zone on sends), `01` enabled and in standby. The switch showed unknown; it now shows on/off, with a `status` attribute using Composer's words (powered, standby, disabled). Mapped on a live amp against Composer's Power Save Status: SET 03 enables, SET 02 disables.
+
 ## [2.1.0]
 
 - **Max volume per zone** (optional, Configure → Settings → Show a max volume per zone): a cap for each zone, kept in Home Assistant. Lowering it turns a louder playing zone down.

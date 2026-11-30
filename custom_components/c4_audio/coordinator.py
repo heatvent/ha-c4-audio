@@ -99,6 +99,7 @@ class DeviceState:
     zones: dict[int, ZoneState] = field(default_factory=dict)
     input_gain: dict[int, int] = field(default_factory=dict)
     power_save: bool | None = None  # 4-zone amps; None when unknown
+    power_save_status: str | None = None  # "awake", "asleep" or "disabled"
 
 
 def source_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, int]]:
@@ -555,11 +556,14 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
         packet = await self._async_get(self.cmds.get_power_save())
         if packet is None or packet.status_code in REJECTED or not packet.args:
             return
+        # C4-8AMP1-B: 02 disabled, 01 enabled and asleep, 00 enabled and awake (the
+        # wake command). The AMP108 has answered "00 03" (enabled) / "00 02".
         mode = packet.args[-1].lower()
-        if mode == "03":
+        if mode == "02":
+            self.state.power_save, self.state.power_save_status = False, "disabled"
+        elif mode in ("00", "01", "03"):
             self.state.power_save = True
-        elif mode == "02":
-            self.state.power_save = False
+            self.state.power_save_status = {"00": "awake", "01": "asleep"}.get(mode, "enabled")
 
     async def async_set_input_gain(self, source: int, db: int) -> None:
         """Experimental. Read back, because it is not confirmed on every model."""

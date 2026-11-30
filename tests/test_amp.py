@@ -793,9 +793,10 @@ async def test_power_save_switch_on_a_4_zone_amp(hass: HomeAssistant) -> None:
         name, *args = body.split()
         if name == "c4.amp.psave":
             if prefix == "0g":
-                return ParsedPacket("reply", 1, "000", name, ["00", amp.psave], body)
+                return ParsedPacket("reply", 1, "000", name, [amp.psave], body)
             if args and args[0] in ("02", "03"):
-                amp.psave = args[0]
+                # Like a C4-8AMP1-B: enabled reads back as 01 (asleep).
+                amp.psave = "01" if args[0] == "03" else "02"
             return ParsedPacket("reply", 1, "000", None, [], body)
         return original(prefix, body)
 
@@ -809,8 +810,9 @@ async def test_power_save_switch_on_a_4_zone_amp(hass: HomeAssistant) -> None:
         switch = entity(hass, "switch", "power_save")
         assert hass.states.get(switch).state == "off"
         await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
-        assert amp.psave == "03"
+        assert amp.psave == "01"
         assert hass.states.get(switch).state == "on"
+        assert hass.states.get(switch).attributes["status"] == "asleep"
         assert entry.runtime_data.state.power_save is True
         await hass.async_block_till_done()
 

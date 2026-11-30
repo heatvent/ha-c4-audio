@@ -62,6 +62,10 @@ class C4PowerSaveSwitch(CoordinatorEntity[C4AudioCoordinator], SwitchEntity):
     def is_on(self) -> bool | None:
         return self.coordinator.state.power_save
 
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        return {"status": self.coordinator.state.power_save_status}
+
     async def async_turn_on(self, **kwargs) -> None:  # noqa: ANN003
         await self.coordinator.async_set_power_save(True)
 

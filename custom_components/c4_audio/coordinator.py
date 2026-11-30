@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    ASLEEP,
     BASS_FREQ_DEFAULT,
     CONF_ACTIVE_POLL_INTERVAL,
     CONF_ADVANCED_EQ,
@@ -314,6 +315,17 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
             )
         return packet
 
+    async def _async_send_setting(self, command: tuple[str, str]) -> ParsedPacket:
+        """A settings SET. A 4-zone amp in power-save standby answers v01 and ignores
+        it, so wake it and send again."""
+        packet = await self._async_require_send(command)
+        if packet.status_code == ASLEEP and self.model["wake_power_save"]:
+            await self._async_wake()
+            packet = await self._async_require_send(command)
+            if packet.status_code == ASLEEP:
+                raise HomeAssistantError(f"{self.host} is in power-save standby and did not wake")
+        return packet
+
     async def _async_wake(self) -> None:
         # Best effort: a model without power save answers n01.
         if self.model["wake_power_save"]:
@@ -529,13 +541,13 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
 
     async def async_set_bass(self, zone: int, db: int) -> None:
         self._check_output(zone)
-        await self._async_require_send(self.cmds.set_bass(zone, db))
+        await self._async_send_setting(self.cmds.set_bass(zone, db))
         self.state.zones[zone].bass = db
         self.async_set_updated_data(self.state)
 
     async def async_set_treble(self, zone: int, db: int) -> None:
         self._check_output(zone)
-        await self._async_require_send(self.cmds.set_treble(zone, db))
+        await self._async_send_setting(self.cmds.set_treble(zone, db))
         self.state.zones[zone].treble = db
         self.async_set_updated_data(self.state)
 
@@ -544,7 +556,7 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
         self._check_output(zone)
         with self._own_change(zone):
             muted = self.state.zones[zone].muted
-            await self._async_require_send(self.cmds.set_balance(zone, value))
+            await self._async_send_setting(self.cmds.set_balance(zone, value))
             if muted:
                 # The amp unmutes a zone when its balance is set.
                 await self._async_mute(zone)
@@ -598,14 +610,14 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
             old[1] if freq is None else int(freq),
             old[2] if q is None else int(q),
         )
-        await self._async_require_send(self.cmds.set_eq(zone, bands))
+        await self._async_send_setting(self.cmds.set_eq(zone, bands))
         await self._async_read_advanced_eq(zone)
         self.async_set_updated_data(self.state)
         if self.state.zones[zone].eq != bands:
             raise HomeAssistantError(f"{self.host} did not change EQ band {band} of zone {zone}")
 
     async def async_set_shelf_freq(self, zone: int, which: str, index: int) -> None:
-        await self._async_require_send(self.cmds.set_shelf_freq(zone, which, index))
+        await self._async_send_setting(self.cmds.set_shelf_freq(zone, which, index))
         await self._async_read_advanced_eq(zone)
         self.async_set_updated_data(self.state)
         if getattr(self.state.zones[zone], f"{which}_freq") != index:
@@ -613,9 +625,9 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
 
     async def async_reset_eq(self, zone: int) -> None:
         """Composer's Reset to Defaults: flat EQ and tone, 125 Hz / 5 kHz shelves."""
-        await self._async_require_send(self.cmds.set_eq(zone, list(EQ_DEFAULT_BANDS)))
-        await self._async_require_send(self.cmds.set_shelf_freq(zone, "bass", BASS_FREQ_DEFAULT))
-        await self._async_require_send(self.cmds.set_shelf_freq(zone, "treble", TREBLE_FREQ_DEFAULT))
+        await self._async_send_setting(self.cmds.set_eq(zone, list(EQ_DEFAULT_BANDS)))
+        await self._async_send_setting(self.cmds.set_shelf_freq(zone, "bass", BASS_FREQ_DEFAULT))
+        await self._async_send_setting(self.cmds.set_shelf_freq(zone, "treble", TREBLE_FREQ_DEFAULT))
         await self.async_set_bass(zone, 0)
         await self.async_set_treble(zone, 0)
         await self._async_read_advanced_eq(zone)
@@ -637,7 +649,7 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
 
     async def async_set_input_gain(self, source: int, db: int) -> None:
         """Experimental. Read back, because it is not confirmed on every model."""
-        await self._async_require_send(self.cmds.set_input_gain(source, db))
+        await self._async_send_setting(self.cmds.set_input_gain(source, db))
         await self._async_read_input_gain(source)
         self.async_set_updated_data(self.state)
         if self.state.input_gain.get(source) != db:

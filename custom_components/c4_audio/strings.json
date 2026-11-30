@@ -159,11 +159,15 @@
           "udp_timeout": "UDP timeout (seconds)",
           "remember_source": "Turn zones on with their last source",
           "enable_eq": "Show bass and treble sliders",
-          "experimental_controls": "Show balance and input level (experimental)"
+          "experimental_controls": "Show balance and input level (experimental)",
+          "zone_volume_limits": "Show a max volume per zone",
+          "amp_settings": "Show amp settings (power save on 4-zone amps)"
         },
         "data_description": {
           "remember_source": "Off: zones always turn on with the first named input.",
-          "experimental_controls": "The commands are not confirmed on every amp. Each change is read back, and an amp that ignores it reports an error."
+          "experimental_controls": "The commands are not confirmed on every amp. Each change is read back, and an amp that ignores it reports an error.",
+          "zone_volume_limits": "A cap per zone, kept in Home Assistant (the amp's own limit command is unsafe). The amp-wide max volume above still applies.",
+          "amp_settings": "Settings for the whole amp. They appear in the Configuration section of the amp's device page."
         }
       }
     }
@@ -186,6 +190,9 @@
       },
       "input_gain": {
         "name": "Input level"
+      },
+      "max_volume": {
+        "name": "Max volume"
       }
     },
     "select": {
@@ -201,6 +208,9 @@
     "switch": {
       "all_zones": {
         "name": "All zones"
+      },
+      "power_save": {
+        "name": "Power save"
       }
     },
     "button": {

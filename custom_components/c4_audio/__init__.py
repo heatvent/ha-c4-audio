@@ -196,6 +196,8 @@ def _remove_unused_entities(
             zones=coordinator.enabled_zones,
             inputs=inputs,
             balance=coordinator.experimental_enabled,
+            max_volume=coordinator.zone_limits_enabled,
+            power_save=coordinator.amp_settings_enabled and coordinator.has_power_save,
         ):
             registry.async_remove(entity.entity_id)
 

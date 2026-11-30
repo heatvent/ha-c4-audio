@@ -102,9 +102,23 @@ Do **not** send `c4.amp.chvolmax` from a volume slider. Public HA code documents
 | SET | `c4.amp.eq {zone} {five 6-digit groups}` |
 | SET | `c4.amp.igain {input} {hex}` (source leveling; `ff` ≈ −1 dB in the capture notes) |
 | GET | `c4.amp.abss` / `atrb` / `abal` / `igain {n}` |
+| GET | `c4.amp.eq {zone}` → `c4.amp.eq 01 000605 000805 000b05 001105 001705` |
+| GET | `c4.amp.bassfreq {zone}` → `… 01 08`; `c4.amp.trebfreq {zone}` → `… 01 18` |
 | Status | `c4.amp.tone {zone} {bass} {bassfreq} {treble} {trebfreq}` |
 
-Signed gains are 8-bit two’s complement (`00` = 0 dB, `ff` = −1, `03` = +3). SET `c4.amp.bal` changes balance (confirmed on the 16AMP3, below; not captured on AMP108); GET is `c4.amp.abal`.
+Signed gains are 8-bit two’s complement (`00` = 0 dB, `ff` = −1, `03` = +3).
+
+**Parametric EQ, decoded** (2026-11-30, C4-8AMP1-B firmware 03.24.45, against Composer Pro 3.4.3 Advanced EQ, one control at a time, each read back with GET): each of the five groups is `GGFFQQ`.
+
+- `GG` gain, signed dB: Composer offers +6 … −24 (`03` = +3, `e8` = −24).
+- `FF` frequency index into the 1/3-octave series starting at 20 Hz: `00` 20 Hz, `06` 80 Hz, `08` 125 Hz, `0b` 250 Hz, `11` 1 kHz, `17` 4 kHz, `18` 5 kHz, `1e` 20 kHz (31 values; every band offers all of them).
+- `QQ` Q index: `00` 0.5, `01` 0.6, `02` 0.7, `03` 0.8, `04` 0.9, `05` 1.0, `06` 2.0 … `0e` 10.0.
+- SET takes all five groups at once (`0s… c4.amp.eq 01 010605 000805 000b05 001105 001705` → `000`).
+- `bassfreq` / `trebfreq` use the same frequency index. Composer offers bass 40–400 Hz (`03`–`0d`) and treble 2–16 kHz (`14`–`1d`); defaults `08` (125 Hz) and `18` (5 kHz).
+- Composer's **Reset to Defaults** = the default groups above, bass/treble gain 0, shelves 125 Hz / 5 kHz.
+- **Linear (dB) volume curve** and **Inputs Locked**: no amp command answers for them (every name tried returns `n01`), so they are Control4 driver/Director settings, not amp state.
+
+Control4 keeps its own copy of these values; a change sent directly to the amp is not shown in Composer until Director reads it again. SET `c4.amp.bal` changes balance (confirmed on the 16AMP3, below; not captured on AMP108); GET is `c4.amp.abal`.
 
 ### Power save and system
 

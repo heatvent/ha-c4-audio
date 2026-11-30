@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 HACS shows the GitHub **release tag** (not a git commit hash). Each published version is a GitHub release named `v1.0.0`, `v1.0.1`, and so on.
 
+## [2.2.0]
+
+- **Advanced EQ per zone (optional).** Turn on **Show advanced EQ per zone** in Configure → Settings to get Composer's Advanced EQ for each zone: the 5-band parametric EQ (gain, frequency and Q per band), the bass and treble shelf frequencies, and a **Reset EQ** button (Composer's Reset to Defaults). 18 configuration entities per zone; off by default. The commands were decoded on a live C4-8AMP1-B against Composer one control at a time (see PROTOCOL.md). An amp that doesn't answer the EQ commands shows the entities as unknown.
+
 ## [2.1.1]
 
 - **Power save reads correctly on a C4-8AMP1-B.** Its `psave` answer is one byte: `02` Disabled, `00` Powered (enabled and awake, also after the wake that turning a zone on sends), `01` enabled and in standby. The switch showed unknown; it now shows on/off, with a `status` attribute using Composer's words (powered, standby, disabled). Mapped on a live amp against Composer's Power Save Status: SET 03 enables, SET 02 disables.

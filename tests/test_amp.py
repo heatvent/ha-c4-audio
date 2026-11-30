@@ -820,3 +820,70 @@ async def test_power_save_switch_on_a_4_zone_amp(hass: HomeAssistant) -> None:
 async def test_no_power_save_switch_on_the_8_zone_amp(hass: HomeAssistant, amp: FakeAmp) -> None:
     await setup(hass, options={"amp_settings": True})
     assert er.async_get(hass).async_get_entity_id("switch", DOMAIN, "amp_power_save") is None
+
+
+async def test_advanced_eq_entities(hass: HomeAssistant) -> None:
+    amp = FakeAmp(4)
+    amp.eq = {z: ["000605", "000805", "000b05", "001105", "001705"] for z in range(1, 5)}
+    amp.shelf = {("bassfreq", z): "08" for z in range(1, 5)} | {("trebfreq", z): "18" for z in range(1, 5)}
+    original = amp._answer
+
+    def _answer(prefix, body):
+        name, *args = body.split()
+        short = name.rsplit(".", 1)[-1]
+        if short == "eq":
+            zone = int(args[0], 16)
+            if prefix == "0g":
+                return ParsedPacket("reply", 1, "000", name, [args[0], *amp.eq[zone]], body)
+            amp.eq[zone] = args[1:]
+            return ParsedPacket("reply", 1, "000", None, [], body)
+        if short in ("bassfreq", "trebfreq"):
+            zone = int(args[0], 16)
+            if prefix == "0g":
+                return ParsedPacket("reply", 1, "000", name, [args[0], amp.shelf[(short, zone)]], body)
+            amp.shelf[(short, zone)] = args[1]
+            return ParsedPacket("reply", 1, "000", None, [], body)
+        return original(prefix, body)
+
+    amp._answer = _answer
+    with (
+        patch(CLIENT + "async_start", AsyncMock()),
+        patch(CLIENT + "async_stop", AsyncMock()),
+        patch(CLIENT + "async_send", lambda *a, **k: amp.send(*a, **k)),
+    ):
+        entry = await setup(hass, model=MODEL_8AMP1, options={"advanced_eq": True})
+        gain = entity(hass, "number", "zone_1_eq1_gain")
+        freq = entity(hass, "select", "zone_1_eq1_freq")
+        q = entity(hass, "select", "zone_1_eq1_q")
+        bass = entity(hass, "select", "zone_1_bass_freq")
+        assert hass.states.get(gain).state == "0"
+        assert hass.states.get(freq).state == "80 Hz"
+        assert hass.states.get(q).state == "1.0"
+        assert hass.states.get(bass).state == "125 Hz"
+        assert er.async_get(hass).async_get_entry(gain).entity_category == EntityCategory.CONFIG
+
+        await hass.services.async_call("number", "set_value", {"entity_id": gain, "value": -6}, blocking=True)
+        assert amp.eq[1][0] == "fa0605"
+        await hass.services.async_call("select", "select_option", {"entity_id": freq, "option": "20 kHz"}, blocking=True)
+        await hass.services.async_call("select", "select_option", {"entity_id": q, "option": "10.0"}, blocking=True)
+        assert amp.eq[1] == ["fa1e0e", "000805", "000b05", "001105", "001705"]
+        assert hass.states.get(freq).state == "20 kHz"
+        await hass.services.async_call("select", "select_option", {"entity_id": bass, "option": "400 Hz"}, blocking=True)
+        assert amp.shelf[("bassfreq", 1)] == "0d"
+
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entity(hass, "button", "zone_1_eq_reset")}, blocking=True
+        )
+        assert amp.eq[1] == ["000605", "000805", "000b05", "001105", "001705"]
+        assert amp.shelf[("bassfreq", 1)] == "08"
+        assert hass.states.get(freq).state == "80 Hz"
+
+        # Off again: the 18 entities per zone go away.
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "advanced_eq": False})
+        await hass.async_block_till_done()
+        assert er.async_get(hass).async_get_entity_id("select", DOMAIN, "amp_zone_1_eq1_freq") is None
+
+
+async def test_advanced_eq_is_off_by_default(hass: HomeAssistant, amp: FakeAmp) -> None:
+    await setup(hass)
+    assert er.async_get(hass).async_get_entity_id("number", DOMAIN, "amp_zone_1_eq1_gain") is None

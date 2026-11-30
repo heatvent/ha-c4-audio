@@ -261,3 +261,36 @@ class AmpCommands:
 
     def set_treble(self, zone: int, db: int) -> tuple[str, str]:
         return CMD_PREFIX_SET, f"{self.ns}.trebgain {to_hex_byte(zone)} {signed_gain_to_hex(db)}"
+
+    def get_eq(self, zone: int) -> tuple[str, str]:
+        return CMD_PREFIX_GET, f"{self.ns}.eq {to_hex_byte(zone)}"
+
+    def set_eq(self, zone: int, bands: list[tuple[int, int, int]]) -> tuple[str, str]:
+        """All five bands at once, each (gain dB, frequency index, Q index)."""
+        return CMD_PREFIX_SET, f"{self.ns}.eq {to_hex_byte(zone)} " + " ".join(
+            encode_eq_band(*band) for band in bands
+        )
+
+    def get_shelf_freq(self, zone: int, which: str) -> tuple[str, str]:
+        return CMD_PREFIX_GET, f"{self.ns}.{_SHELF[which]} {to_hex_byte(zone)}"
+
+    def set_shelf_freq(self, zone: int, which: str, index: int) -> tuple[str, str]:
+        return CMD_PREFIX_SET, f"{self.ns}.{_SHELF[which]} {to_hex_byte(zone)} {to_hex_byte(index)}"
+
+
+_SHELF = {"bass": "bassfreq", "treble": "trebfreq"}
+
+
+def encode_eq_band(gain: int, freq: int, q: int) -> str:
+    """One parametric band as the amp stores it: GGFFQQ (gain is signed)."""
+    return f"{int(gain) & 0xFF:02x}{int(freq):02x}{int(q):02x}"
+
+
+def decode_eq_band(token: str) -> tuple[int, int, int] | None:
+    if len(token) != 6:
+        return None
+    try:
+        gain, freq, q = (int(token[i : i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return None
+    return (gain - 256 if gain > 127 else gain), freq, q

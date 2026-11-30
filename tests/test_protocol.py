@@ -8,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components"
 from protocol import (
     AmpCommands,
     build_frame,
+    decode_eq_band,
+    encode_eq_band,
     parse_packet,
     split_user_command,
     volume_hex_to_percent,
@@ -75,3 +77,20 @@ def test_amp_volume_limit_command():
     cmds = AmpCommands()
     _prefix, body = cmds.set_mute(2, False)
     assert body == "c4.amp.mute 02 00"
+
+
+def test_eq_band_matches_composer_captures():
+    # C4-8AMP1-B, Composer Advanced EQ: band 1 default, +3 dB, Q 2.0, 20 kHz, -24 dB.
+    assert decode_eq_band("000605") == (0, 6, 5)
+    assert decode_eq_band("030606") == (3, 6, 6)
+    assert decode_eq_band("e81e06") == (-24, 30, 6)
+    assert encode_eq_band(-24, 30, 6) == "e81e06"
+    assert decode_eq_band("xyz") is None
+
+
+def test_eq_set_frame():
+    prefix, body = AmpCommands().set_eq(1, [(1, 6, 5), (0, 8, 5), (0, 11, 5), (0, 17, 5), (0, 23, 5)])
+    assert prefix == "0s"
+    assert body == "c4.amp.eq 01 010605 000805 000b05 001105 001705"
+    assert AmpCommands().set_shelf_freq(1, "treble", 0x17) == ("0s", "c4.amp.trebfreq 01 17")
+    assert AmpCommands().get_shelf_freq(2, "bass") == ("0g", "c4.amp.bassfreq 02")

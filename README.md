@@ -144,10 +144,13 @@ Every setting (bass, treble, balance, input level, max volume, power save) is a 
 | Show balance and input level (experimental) | 1 per zone + 1 per named input |
 | Show a max volume per zone | 1 per zone |
 | Show amp settings | Power save (4-zone amps) |
+| Show advanced EQ per zone | 18 per zone: 5 EQ bands (gain, frequency, Q), bass and treble shelf frequency, Reset EQ |
 
 **Max volume per zone** is kept in Home Assistant: the amp's own limit command (`chvolmax`) can jump the live volume to the cap on these firmwares, so it is never sent. Lowering the cap below a playing zone's volume turns that zone down to it. The amp-wide max volume in Settings still applies.
 
-**Not yet available** (no command decoded yet): parametric EQ (5 bands), bass/treble shelf frequency, Linear (dB) volume curve, Inputs Locked, Reset to Defaults. See [PROTOCOL.md](PROTOCOL.md).
+**Advanced EQ** matches Composer's Advanced EQ: each of the 5 bands has a gain (+6 to −24 dB), a frequency (20 Hz–20 kHz in 1/3-octave steps) and a Q (0.5–10); the bass and treble shelves have their own frequency (40–400 Hz, 2–16 kHz). **Reset EQ** does what Composer's Reset to Defaults does. Control4 keeps its own copy, so Composer can show old values after a change here.
+
+**Not available:** the Linear (dB) volume curve and Inputs Locked are Control4 driver settings; the amp itself has no command for them. See [PROTOCOL.md](PROTOCOL.md).
 
 ---
 

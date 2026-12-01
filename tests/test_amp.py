@@ -177,16 +177,26 @@ async def test_unavailable_only_after_three_missed_polls(hass: HomeAssistant, am
     assert hass.states.get(kitchen).state == "on"
 
 
-@pytest.mark.parametrize("failure", ["silent", "oserror"])
-async def test_unreachable_at_startup_retries_setup(hass: HomeAssistant, amp: FakeAmp, failure) -> None:
+async def test_no_socket_at_startup_retries_setup(hass: HomeAssistant, amp: FakeAmp) -> None:
     entry = make_entry(hass)
-    if failure == "silent":
-        amp.lose = lambda body: True
+    with patch(CLIENT + "async_start", AsyncMock(side_effect=OSError("unreachable"))):
         await hass.config_entries.async_setup(entry.entry_id)
-    else:
-        with patch(CLIENT + "async_start", AsyncMock(side_effect=OSError("unreachable"))):
-            await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_silent_amp_at_startup_loads_unavailable(hass: HomeAssistant, amp: FakeAmp) -> None:
+    """An unpowered amp (switched by a smart plug) loads; its zones come back when it answers."""
+    amp.lose = lambda body: True
+    entry = make_entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    kitchen = entity(hass, "media_player", "zone_1")
+    assert hass.states.get(kitchen).state == "unavailable"
+    amp.lose = lambda body: False
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(kitchen).state != "unavailable"
 
 
 async def test_all_off_continues_past_one_failed_zone(hass: HomeAssistant, amp: FakeAmp) -> None:

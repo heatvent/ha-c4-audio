@@ -675,6 +675,16 @@ class C4AudioCoordinator(DataUpdateCoordinator[DeviceState]):
                 )
                 return self.state
             self.state.available = False
+            if self.last_update_success:
+                # An amp on a switched outlet goes quiet on purpose, so say it once as a
+                # warning. Clearing last_update_success first keeps the coordinator from
+                # also logging its generic "Error fetching" error for the same outage.
+                _LOGGER.warning(
+                    "%s %s; its zones show unavailable until it answers",
+                    self.host,
+                    "stopped answering (powered off?)" if self._baseline else "did not answer at startup",
+                )
+                self.last_update_success = False
             raise
         self._failed_polls = 0
         self.state.available = True

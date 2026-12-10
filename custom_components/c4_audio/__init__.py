@@ -141,11 +141,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: C4AudioConfigEntry) -> b
     # switches it with use) still loads: its zones show unavailable and the regular
     # poll picks it up once it answers, instead of the entry waiting in setup retry.
     await coordinator.async_refresh()
-    if not coordinator.last_update_success:
-        _LOGGER.warning(
-            "%s did not answer at startup; its zones show unavailable until it does",
-            coordinator.host,
-        )
     entry.runtime_data = coordinator
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))

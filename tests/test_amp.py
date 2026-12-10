@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.c4_audio.const import (
     DOMAIN,
     EVENT_EXTERNAL_CHANGE,
+    MAX_FAILED_POLLS,
     MODEL_8AMP1,
     MODEL_AMP16,
     MODEL_AMP108,
@@ -184,13 +185,15 @@ async def test_no_socket_at_startup_retries_setup(hass: HomeAssistant, amp: Fake
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_silent_amp_at_startup_loads_unavailable(hass: HomeAssistant, amp: FakeAmp) -> None:
+async def test_silent_amp_at_startup_loads_unavailable(hass: HomeAssistant, amp: FakeAmp, caplog) -> None:
     """An unpowered amp (switched by a smart plug) loads; its zones come back when it answers."""
     amp.lose = lambda body: True
     entry = make_entry(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
+    assert "did not answer at startup" in caplog.text
+    assert not [r for r in caplog.records if r.levelname == "ERROR"], caplog.text
     kitchen = entity(hass, "media_player", "zone_1")
     assert hass.states.get(kitchen).state == "unavailable"
     amp.lose = lambda body: False
@@ -936,3 +939,15 @@ async def test_settings_wake_a_sleeping_4_zone_amp(hass: HomeAssistant) -> None:
         assert amp.trebfreq == "1a"
         assert not amp.asleep
         assert "c4.amp.psave 00" in amp.sent
+
+
+async def test_amp_powered_off_later_logs_one_warning(hass: HomeAssistant, amp: FakeAmp, caplog) -> None:
+    """Cutting the amp's outlet after it worked gives one warning, no coordinator error."""
+    entry = await setup(hass)
+    amp.lose = lambda body: True
+    for _ in range(MAX_FAILED_POLLS + 1):
+        await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(entity(hass, "media_player", "zone_1")).state == "unavailable"
+    assert caplog.text.count("stopped answering") == 1
+    assert not [r for r in caplog.records if r.levelname == "ERROR"], caplog.text

@@ -1,6 +1,7 @@
 {
   "domain": "c4_audio",
   "name": "Control4 Audio",
+  "categories": ["media_entertainment.speakers_audio"],
   "codeowners": ["@heatvent"],
   "config_flow": true,
   "dhcp": [
